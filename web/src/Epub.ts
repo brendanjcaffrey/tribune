@@ -426,6 +426,7 @@ export class Epub {
                   top: 0;
                   z-index: 2147483647;
                   box-sizing: border-box;
+                  width: max-content;
                   max-width: min(320px, calc(100vw - 24px));
                   max-height: 45vh;
                   overflow-y: auto;
