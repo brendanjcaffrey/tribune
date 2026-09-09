@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import {
+  COLUMN_GAP,
   EndTracking,
   EpubInteraction,
   FootnotePreview,
@@ -209,7 +210,7 @@ test("turning the page puts an open preview away", () => {
 
 // jsdom lays nothing out, so the paginated geometry that decides "last page"
 // has to be described rather than measured
-function paginated(pages: number, onPage: number) {
+function paginated(pages: number, onPage: number, offset = 0) {
   const iframe = document.createElement("iframe");
   document.body.appendChild(iframe);
   const clientWidth = 100;
@@ -218,11 +219,17 @@ function paginated(pages: number, onPage: number) {
     value: clientWidth * pages,
   });
   Object.defineProperty(iframe.contentWindow!, "scrollX", {
-    value: clientWidth * onPage,
+    value: (clientWidth + COLUMN_GAP) * onPage + offset,
   });
   const scrolled: number[] = [];
-  iframe.contentWindow!.scrollBy = (options?: ScrollToOptions | number) => {
+  const record = (options?: ScrollToOptions | number) => {
     scrolled.push(typeof options === "number" ? options : options!.left!);
+  };
+  iframe.contentWindow!.scrollTo = record;
+  // a turn must never go through a relative scroll, so anything that reaches
+  // this fails the test rather than being counted as a turn
+  iframe.contentWindow!.scrollBy = () => {
+    throw new Error("a page turn must not scroll relatively");
   };
   return { iframeRef: { current: iframe }, scrolled };
 }
@@ -320,4 +327,32 @@ test("a backward page turn at the start marks nothing", () => {
   });
 
   expect(markedRead).toBe(false);
+});
+
+// ios webkit applies a relative scroll on the reader frame twice once a
+// footnote preview has been laid out, which turned two pages for one tap
+test("a page turn moves to an absolute page boundary", () => {
+  const { iframeRef, scrolled } = paginated(5, 2);
+
+  EpubInteraction.scrollPage(iframeRef, "forward");
+
+  expect(scrolled).toEqual([(100 + COLUMN_GAP) * 3]);
+});
+
+test("a page turn corrects an offset the frame has picked up", () => {
+  // a frame parked a few pixels off a boundary should come back into line on
+  // the next turn rather than carrying the offset for the rest of the book
+  const { iframeRef, scrolled } = paginated(5, 2, 7);
+
+  EpubInteraction.scrollPage(iframeRef, "backward");
+
+  expect(scrolled).toEqual([(100 + COLUMN_GAP) * 1]);
+});
+
+test("a backward page turn on the first page stays at the start", () => {
+  const { iframeRef, scrolled } = paginated(5, 0);
+
+  EpubInteraction.scrollPage(iframeRef, "backward");
+
+  expect(scrolled).toEqual([0]);
 });

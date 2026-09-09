@@ -814,24 +814,32 @@ export class EpubInteraction {
     const { current: iframe } = iframeRef;
     FootnotePreview.hide(iframeRef);
     if (iframe?.contentWindow) {
-      const scrollAmount = iframe.clientWidth + COLUMN_GAP;
       if (direction === "forward") {
         if (EpubInteraction.calculateReadingProgress(iframeRef).atEnd) {
           onPastEnd?.();
           return;
         }
-        iframe.contentWindow.scrollBy({
-          left: scrollAmount,
-          behavior: "instant",
-        });
       }
-      if (direction === "backward") {
-        iframe.contentWindow.scrollBy({
-          left: -scrollAmount,
-          behavior: "instant",
-        });
-      }
+      const step = direction === "forward" ? 1 : -1;
+      iframe.contentWindow.scrollTo({
+        left: EpubInteraction.pageOffset(iframeRef, step),
+        behavior: "instant",
+      });
     }
+  }
+
+  // we scrollTo an absolute offset instead of scrollBy a relative amount
+  // becuase ios webkit was applying a scrollBy twice after a footnote was
+  // rendered for whatever reason
+  static pageOffset(
+    iframeRef: RefObject<HTMLIFrameElement | null>,
+    step: number,
+  ): number {
+    const { current: iframe } = iframeRef;
+    if (!iframe?.contentWindow) return 0;
+    const pageWidth = iframe.clientWidth + COLUMN_GAP;
+    const page = Math.round(iframe.contentWindow.scrollX / pageWidth);
+    return Math.max(0, (page + step) * pageWidth);
   }
 
   static calculateReadingProgress(
