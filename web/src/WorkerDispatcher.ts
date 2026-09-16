@@ -1,6 +1,7 @@
 import { Mutex } from "async-mutex";
 import { DownloadManager } from "./DownloadManager";
 import library from "./Library";
+import { ContentSearchManager } from "./ContentSearchManager";
 import { SyncManager } from "./SyncManager";
 import { UpdateManager } from "./UpdateManager";
 import { MainToWorkerMessage } from "./WorkerTypes";
@@ -12,6 +13,7 @@ const mutex = new Mutex();
 const downloadManager = new DownloadManager(mutex);
 const syncManager = new SyncManager(downloadManager, mutex);
 const updateManager = new UpdateManager();
+const contentSearchManager = new ContentSearchManager();
 
 library().setInitializedListener(async () => {
   syncManager.setLibraryInitialized();
@@ -27,11 +29,13 @@ onmessage = async (ev: MessageEvent<MainToWorkerMessage>) => {
       syncManager.setAuthToken(msg.authToken);
       downloadManager.setAuthToken(msg.authToken);
       updateManager.setAuthToken(msg.authToken);
+      contentSearchManager.setAuthToken(msg.authToken);
       break;
     case "clear auth token":
       syncManager.clearAuthToken();
       downloadManager.clearAuthToken();
       updateManager.clearAuthToken();
+      contentSearchManager.clearAuthToken();
       break;
     case "start sync":
       syncManager.forceSyncLibrary(!msg.background);
@@ -44,6 +48,9 @@ onmessage = async (ev: MessageEvent<MainToWorkerMessage>) => {
       break;
     case "set download pdfs":
       downloadManager.setDownloadPDFs(msg.enabled);
+      break;
+    case "run content search":
+      contentSearchManager.search(msg.query);
       break;
     case "mark newsletter as read":
       updateManager.markNewsletterAsRead(msg.id);

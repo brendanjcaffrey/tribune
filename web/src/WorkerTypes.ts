@@ -1,3 +1,5 @@
+import type { Newsletter } from "./Library";
+
 export type FileType = "source" | "epub";
 export type DownloadStatus = "in progress" | "done" | "error" | "canceled";
 
@@ -71,6 +73,34 @@ export interface FileDownloadStatusMessage {
   totalBytes: number | undefined;
 }
 
+export interface RunContentSearchMessage {
+  type: "run content search";
+  query: string;
+}
+
+// one newsletter the server says matches, already joined against the local
+// library: the rank and the excerpt come from the server, everything else is
+// what this device knows about the newsletter
+export interface ContentSearchResult {
+  newsletter: Newsletter;
+  rank: number;
+  excerpt: string;
+}
+
+export interface ContentSearchResultsMessage {
+  type: "content search results";
+  query: string;
+  results: ContentSearchResult[];
+}
+
+// a failed search is its own message, so an empty result set is never how a
+// failure looks
+export interface ContentSearchFailedMessage {
+  type: "content search failed";
+  query: string;
+  error: string;
+}
+
 export interface MarkNewsletterAsReadMessage {
   type: "mark newsletter as read";
   id: number;
@@ -100,6 +130,7 @@ export type MainToWorkerMessage =
   | DownloadFileMessage
   | SetDownloadModeEnabledMessage
   | SetDownloadPDFsEnabledMessage
+  | RunContentSearchMessage
   | MarkNewsletterAsReadMessage
   | MarkNewsletterAsUnreadMessage
   | MarkNewsletterAsDeletedMessage
@@ -112,7 +143,9 @@ export type WorkerToMainMessage =
   | SyncStatusMessage
   | NewslettersUpdated
   | FileFetchedMessage
-  | FileDownloadStatusMessage;
+  | FileDownloadStatusMessage
+  | ContentSearchResultsMessage
+  | ContentSearchFailedMessage;
 
 export function buildMainMessage<T extends MainToWorkerMessage["type"]>(
   type: T,

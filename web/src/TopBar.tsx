@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { anyDownloadErrorsAtom, authVerifiedAtom, filterAtom } from "./State";
+import ContentSearchPanel from "./ContentSearchPanel";
 import DownloadsPanel from "./DownloadsPanel";
 import SettingsPanel from "./SettingsPanel";
 import ReadStatusToggle from "./ReadStatusToggle";
@@ -21,6 +22,7 @@ import {
   Download,
   Gear,
   Filter,
+  Search,
   XLg,
 } from "react-bootstrap-icons";
 import { Newsletter } from "./Library";
@@ -40,6 +42,7 @@ export default function TopBar({
 }: TopBarProps) {
   const [filter, setFilter] = useAtom(filterAtom);
   const anyDownloadErrors = useAtomValue(anyDownloadErrorsAtom);
+  const [showContentSearch, setShowContentSearch] = useState(false);
   const [showDownloads, setShowDownloads] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [syncRunning, setSyncRunning] = useState(false);
@@ -59,6 +62,10 @@ export default function TopBar({
     ? sourceUrl(displayedNewsletter?.sourceId)
     : null;
 
+  const toggleShowContentSearch = () => {
+    setShowContentSearch((prev) => !prev);
+  };
+
   const toggleShowDownloads = () => {
     setShowDownloads((prev) => !prev);
   };
@@ -75,6 +82,7 @@ export default function TopBar({
 
   useEffect(() => {
     if (!authVerified) {
+      setShowContentSearch(false);
       setShowDownloads(false);
       setShowSettings(false);
     }
@@ -150,6 +158,19 @@ export default function TopBar({
               />
             </InputGroup>
             <div className="d-none d-md-flex align-items-center gap-1">
+              <OverlayTrigger
+                placement="bottom"
+                overlay={<Tooltip>Search Newsletter Text</Tooltip>}
+              >
+                <Button
+                  variant="link"
+                  className="text-white p-1"
+                  onClick={toggleShowContentSearch}
+                  aria-label="content search"
+                >
+                  <Search size={20} />
+                </Button>
+              </OverlayTrigger>
               <Button
                 variant="link"
                 className="text-white p-1"
@@ -204,6 +225,10 @@ export default function TopBar({
           </div>
         )}
       </Navbar>
+      <ContentSearchPanel
+        showContentSearch={showContentSearch}
+        toggleShowContentSearch={toggleShowContentSearch}
+      />
       <DownloadsPanel
         showDownloads={showDownloads}
         toggleShowDownloads={toggleShowDownloads}
