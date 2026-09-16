@@ -1,2 +1,5 @@
 UpdateSiteConfigsJob:
   cron: "0 4 * * *"
+
+IndexNewsletterTextJob:
+  cron: "* * * * *"

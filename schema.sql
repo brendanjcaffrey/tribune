@@ -22,3 +22,12 @@ CREATE TABLE newsletters (
 );
 
 CREATE INDEX idx_newsletters_updated_at_id ON newsletters(updated_at, id);
+
+CREATE TABLE IF NOT EXISTS newsletter_texts (
+    newsletter_id INTEGER PRIMARY KEY REFERENCES newsletters(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('english'::regconfig, text)) STORED,
+    indexed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_newsletter_texts_search_vector ON newsletter_texts USING GIN (search_vector);
