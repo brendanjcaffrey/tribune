@@ -27,6 +27,7 @@ struct MainView: View {
     var body: some View {
         NewslettersList(
             searchText: searchText,
+            tapNewsletter: { n in tapNewsletter(n) },
             openEpub: { n in openEpub(n) },
             openSource: { n in openSource(n) },
             openURL: { n in openURL(n) },
@@ -113,9 +114,27 @@ struct MainView: View {
 
 extension MainView {
     @MainActor
+    func tapNewsletter(_ n: Newsletter) {
+        let inProgress = downloadManager.currentEpubDownloadId == n.id
+        switch actionForNewsletterTap(n, downloadInProgress: inProgress) {
+        case .open:
+            downloadManager.touchEpub(newsletter: n)
+            presentedEpub = n
+        case .download:
+            downloadManager.startEpubDownload(newsletter: n) { error in
+                lastDownloadError = error.localizedDescription
+                showDownloadToast = true
+            }
+        case .nothing:
+            break
+        }
+    }
+
+    @MainActor
     func openEpub(_ n: Newsletter) {
         Task {
-            if n.epubLastAccessedAt != nil {
+            if isDownloaded(n) {
+                downloadManager.touchEpub(newsletter: n)
                 presentedEpub = n
                 return
             }
@@ -132,7 +151,8 @@ extension MainView {
     @MainActor
     func openSource(_ n: Newsletter) {
         Task {
-            if n.sourceLastAccessedAt != nil {
+            if isSourceDownloaded(n) {
+                downloadManager.touchSource(newsletter: n)
                 presentedSourceURL = Files.getFile(type: n.sourceFileType, id: n.id)
                 return
             }

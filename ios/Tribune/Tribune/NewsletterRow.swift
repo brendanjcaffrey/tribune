@@ -7,6 +7,7 @@ struct NewsletterRow: View {
     @State private var showContextMenu: Bool = false
 
     let n: Newsletter
+    let tapNewsletters: () -> Void
     let openEpub: () -> Void
     let openSource: () -> Void
     let openURL: () -> Void
@@ -14,7 +15,7 @@ struct NewsletterRow: View {
     let toggleRead: () -> Void
 
     var body: some View {
-        Button(action: openEpub) {
+        Button(action: tapNewsletter) {
             VStack(alignment: .leading, spacing: 4) {
                 titleLine
                     .font(.headline)
@@ -65,10 +66,10 @@ struct NewsletterRow: View {
     private var titleLine: some View {
         Text(separator: " ") {
             Text(n.title)
-            if n.epubLastAccessedAt != nil {
+            if isDownloaded(n) {
                 Text(Image(systemName: "book.closed"))
             }
-            if n.sourceLastAccessedAt != nil {
+            if isSourceDownloaded(n) {
                 Text(Image(systemName: "folder"))
             }
             if n.sourceURL != nil {

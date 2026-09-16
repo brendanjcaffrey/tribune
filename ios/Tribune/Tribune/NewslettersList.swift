@@ -6,6 +6,7 @@ struct NewslettersList: View {
     @Environment(\.modelContext) private var modelContext
 
     let searchText: String
+    let tapNewsletter: (_: Newsletter) -> Void
     let openEpub: (_: Newsletter) -> Void
     let openSource: (_: Newsletter) -> Void
     let openURL: (_: Newsletter) -> Void
@@ -16,6 +17,7 @@ struct NewslettersList: View {
 
     init(
         searchText: String,
+        tapNewsletter: @escaping (_: Newsletter) -> Void,
         openEpub: @escaping (_: Newsletter) -> Void,
         openSource: @escaping (_: Newsletter) -> Void,
         openURL: @escaping (_: Newsletter) -> Void,
@@ -23,6 +25,7 @@ struct NewslettersList: View {
         toggleRead: @escaping (_: Newsletter) -> Void
     ) {
         self.searchText = searchText
+        self.tapNewsletter = tapNewsletter
         self.openEpub = openEpub
         self.openSource = openSource
         self.openURL = openURL
@@ -65,6 +68,7 @@ struct NewslettersList: View {
                     ForEach(newsletters) { n in
                         NewsletterRow(
                             n: n,
+                            tapNewsletter: { tapNewsletter(n) },
                             openEpub: { openEpub(n) },
                             openSource: { openSource(n) },
                             openURL: { openURL(n) },

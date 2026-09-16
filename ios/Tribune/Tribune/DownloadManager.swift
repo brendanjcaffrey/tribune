@@ -113,6 +113,22 @@ class DownloadManager : DownloadManaging, ObservableObject {
         }
     }
 
+    /// kicks an epub download off and returns straight away, so a tap doesn't
+    /// block on the network.
+    func startEpubDownload(newsletter: Newsletter, onError: @escaping (Error) -> Void) {
+        currentEpubDownloadId = newsletter.id
+        Task {
+            // downloadEpub clears this itself, but not on the path where the
+            // file turned out to be here already
+            defer { currentEpubDownloadId = nil }
+            do {
+                try await downloadEpub(newsletter: newsletter)
+            } catch {
+                onError(error)
+            }
+        }
+    }
+
     func downloadEpub(newsletter: Newsletter) async throws {
         var exists = files.fileExists(type: .epub, id: newsletter.id)
         if newsletter.epubVersion != newsletter.epubUpdatedAt {
@@ -128,6 +144,30 @@ class DownloadManager : DownloadManaging, ObservableObject {
         newsletter.epubLastAccessedAt = .now
         newsletter.epubVersion = newsletter.epubUpdatedAt
         try library.save()
+    }
+
+    /// the eviction sweep measures staleness from the last access, so opening a
+    /// newsletter has to count as one. without this the clock runs from the
+    /// download, and a newsletter still being read is evicted out from under it
+    func touchEpub(newsletter: Newsletter) {
+        newsletter.epubLastAccessedAt = .now
+        saveAccess(newsletter: newsletter, file: "epub")
+    }
+
+    /// the same, for the source. the sweep evicts both on the same clock
+    func touchSource(newsletter: Newsletter) {
+        newsletter.sourceLastAccessedAt = .now
+        saveAccess(newsletter: newsletter, file: "source")
+    }
+
+    /// a failed save costs the newsletter its place in the eviction queue,
+    /// which is not worth refusing to open it over
+    private func saveAccess(newsletter: Newsletter, file: String) {
+        do {
+            try library.save()
+        } catch {
+            print("could not record the \(file) access for \(newsletter.id): \(error)")
+        }
     }
 
     func downloadSource(newsletter: Newsletter) async throws {

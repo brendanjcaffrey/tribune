@@ -244,6 +244,75 @@ struct DownloadManagerTests {
         #expect(library.saveCount == 0)
     }
 
+    /// the eviction sweep goes by the last access, so reading a newsletter has
+    /// to push the clock out. otherwise it runs from the download alone
+    @Test func recordsTheAccessWhenADownloadedEpubIsOpened() {
+        let before = Self.daysAgo(2)
+        let n = newsletter(
+            id: 1, epubVersion: "v1",
+            epubLastAccessedAt: before, sourceLastAccessedAt: before)
+
+        makeManager().touchEpub(newsletter: n)
+
+        #expect((n.epubLastAccessedAt ?? .distantPast) > Self.daysAgo(0.001))
+        // opening the epub says nothing about the source
+        #expect(n.sourceLastAccessedAt == before)
+        #expect(library.saveCount == 1)
+    }
+
+    @Test func recordsTheAccessWhenADownloadedSourceIsOpened() {
+        let before = Self.daysAgo(2)
+        let n = newsletter(
+            id: 1, sourceVersion: "v1",
+            epubLastAccessedAt: before, sourceLastAccessedAt: before)
+
+        makeManager().touchSource(newsletter: n)
+
+        #expect((n.sourceLastAccessedAt ?? .distantPast) > Self.daysAgo(0.001))
+        #expect(n.epubLastAccessedAt == before)
+        #expect(library.saveCount == 1)
+    }
+
+    /// a tap can't wait on the download to say it started, so two taps in a row
+    /// would both see nothing running & both fetch. the claim is made before
+    /// the start call returns
+    @Test func claimsTheEpubBeforeTheDownloadItStartedGetsGoing() async {
+        let n = newsletter(id: 1)
+        fetcher.holdId = 1
+        let manager = makeManager()
+
+        manager.startEpubDownload(newsletter: n) { _ in }
+
+        #expect(manager.currentEpubDownloadId == 1)
+
+        fetcher.release()
+        #expect(await waitUntil { manager.currentEpubDownloadId == nil })
+        #expect(fetcher.fetched.map(\.id) == [1])
+    }
+
+    /// and the claim is let go on the path that never downloads anything
+    @Test func letsTheClaimGoWhenTheEpubWasAlreadyThere() async {
+        let n = newsletter(id: 1, epubVersion: "v1")
+        files.markExisting(type: .epub, id: 1)
+        let manager = makeManager()
+
+        manager.startEpubDownload(newsletter: n) { _ in }
+
+        #expect(await waitUntil { manager.currentEpubDownloadId == nil })
+        #expect(fetcher.fetched.isEmpty)
+    }
+
+    @Test func reportsAFailedDownloadToWhoeverStartedIt() async {
+        fetcher.error = APIError.badStatus(500)
+        let manager = makeManager()
+        var reported: Error?
+
+        manager.startEpubDownload(newsletter: newsletter(id: 1)) { reported = $0 }
+
+        #expect(await waitUntil { reported != nil })
+        #expect(manager.currentEpubDownloadId == nil)
+    }
+
     @Test func stopsThePassWhenADownloadFails() async {
         library.unreadUndeleted = [newsletter(id: 1), newsletter(id: 2)]
         fetcher.error = APIError.badStatus(500)
