@@ -373,11 +373,15 @@ namespace :ios do
     export  = "#{ROOT}/ios/build/export"
     opts    = "#{ROOT}/ios/ExportOptions.plist"
 
-    # unlock the login keychain so codesign can read the signing key
-    # (otherwise the archive fails with errSecInternalComponent)
-    pw = $stdin.getpass('login keychain password: ')
-    sh 'security', 'unlock-keychain', '-p', pw,
-       "#{Dir.home}/Library/Keychains/login.keychain-db", verbose: false
+    # codesign can't read the signing key from a locked login keychain (the
+    # archive fails with errSecInternalComponent). a local terminal inherits the
+    # gui session's unlocked keychain, but an ssh session doesn't, so only
+    # prompt when show-keychain-info reports it's locked.
+    keychain = "#{Dir.home}/Library/Keychains/login.keychain-db"
+    unless system('security', 'show-keychain-info', keychain, out: File::NULL, err: File::NULL)
+      pw = $stdin.getpass('login keychain password: ')
+      sh 'security', 'unlock-keychain', '-p', pw, keychain, verbose: false
+    end
 
     # derive a fresh build number from the unix timestamp so testflight accepts
     # a new upload. passed as a build-setting override so the pbxproj is never
