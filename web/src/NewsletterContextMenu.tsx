@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WorkerInstance } from "./WorkerInstance";
 import { buildMainMessage } from "./WorkerTypes";
 import { useAtomValue } from "jotai";
@@ -6,6 +6,7 @@ import { showNewsletterFileCallbackAtom } from "./State";
 import { openSourceUrl, sourceUrl } from "./Util";
 import type { Newsletter } from "./Library";
 import type { ClickableNewsletter } from "./Downloaded";
+import { menuPlacement, type MenuPlacement } from "./MenuPosition";
 
 import {
   Book,
@@ -66,6 +67,26 @@ export function NewsletterContextMenu({
     openSourceUrl(url);
     handleClose();
   };
+
+  // the menu is laid out at the cursor, then measured & moved back inside the
+  // screen if it would hang off an edge. it stays hidden until that has
+  // happened, so it is never painted in the wrong place first
+  const [placement, setPlacement] = useState<MenuPlacement | null>(null);
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (data === null || menu === null) {
+      setPlacement(null);
+      return;
+    }
+    const { width, height } = menu.getBoundingClientRect();
+    setPlacement(
+      menuPlacement(
+        { x: data.mouseX, y: data.mouseY },
+        { width: width, height: height },
+        { width: window.innerWidth, height: window.innerHeight },
+      ),
+    );
+  }, [data]);
 
   const [isRead, setIsRead] = useState(data?.newsletter.read ?? false);
   useEffect(() => {
@@ -145,8 +166,9 @@ export function NewsletterContextMenu({
       className="dropdown-menu show"
       style={{
         position: "fixed",
-        top: data.mouseY,
-        left: data.mouseX,
+        top: placement?.top ?? data.mouseY,
+        left: placement?.left ?? data.mouseX,
+        visibility: placement === null ? "hidden" : "visible",
         zIndex: 1080,
       }}
     >
