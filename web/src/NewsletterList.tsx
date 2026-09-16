@@ -19,7 +19,7 @@ import { WorkerInstance } from "./WorkerInstance";
 import library, { Newsletter } from "./Library";
 import {
   showNewsletterFileCallbackAtom,
-  searchAtom,
+  filterAtom,
   showNewsletterContextMenuCallbackAtom,
   store,
 } from "./State";
@@ -173,7 +173,7 @@ function NewsletterList({
   const [contextMenuData, setContextMenuData] =
     useState<NewsletterContextMenuData | null>(null);
 
-  const search = useAtomValue(searchAtom);
+  const filter = useAtomValue(filterAtom);
   const setShowNewsletterFileCallback = useSetAtom(
     showNewsletterFileCallbackAtom,
   );
@@ -346,9 +346,9 @@ function NewsletterList({
 
   useEffect(() => {
     if (gridRef.current && gridRef.current.api) {
-      gridRef.current.api.setGridOption("quickFilterText", search);
+      gridRef.current.api.setGridOption("quickFilterText", filter);
     }
-  }, [search]);
+  }, [filter]);
 
   return (
     <>

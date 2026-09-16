@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { anyDownloadErrorsAtom, authVerifiedAtom, searchAtom } from "./State";
+import { anyDownloadErrorsAtom, authVerifiedAtom, filterAtom } from "./State";
 import DownloadsPanel from "./DownloadsPanel";
 import SettingsPanel from "./SettingsPanel";
 import ReadStatusToggle from "./ReadStatusToggle";
@@ -20,7 +20,7 @@ import {
   BoxArrowUpRight,
   Download,
   Gear,
-  Search,
+  Filter,
   XLg,
 } from "react-bootstrap-icons";
 import { Newsletter } from "./Library";
@@ -38,7 +38,7 @@ export default function TopBar({
   displayedNewsletter,
   closeNewsletter,
 }: TopBarProps) {
-  const [search, setSearch] = useAtom(searchAtom);
+  const [filter, setFilter] = useAtom(filterAtom);
   const anyDownloadErrors = useAtomValue(anyDownloadErrorsAtom);
   const [showDownloads, setShowDownloads] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -140,13 +140,13 @@ export default function TopBar({
               data-bs-theme={colorScheme}
             >
               <InputGroup.Text>
-                <Search />
+                <Filter />
               </InputGroup.Text>
               <Form.Control
-                placeholder="Search…"
-                aria-label="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter…"
+                aria-label="filter"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
               />
             </InputGroup>
             <div className="d-none d-md-flex align-items-center gap-1">

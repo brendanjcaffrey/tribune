@@ -6,7 +6,7 @@ import { FileType } from "./WorkerTypes";
 export const store = createStore();
 
 export const authVerifiedAtom = atom(false);
-export const searchAtom = atom("");
+export const filterAtom = atom("");
 export const anyDownloadErrorsAtom = atom(false);
 
 export const showNewsletterFileCallbackAtom = atom({
