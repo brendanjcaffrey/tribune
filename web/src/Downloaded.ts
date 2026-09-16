@@ -1,4 +1,5 @@
 import type { Newsletter } from "./Library";
+import type { FileType } from "./WorkerTypes";
 
 type EpubVersions = Pick<Newsletter, "epubVersion" | "epubUpdatedAt">;
 
@@ -21,6 +22,9 @@ export function isSourceDownloaded(newsletter: SourceVersions): boolean {
   );
 }
 
+export type ClickableNewsletter = EpubVersions &
+  Pick<Newsletter, "id" | "sourceMimeType">;
+
 export type NewletterClickAction = "open" | "download" | "nothing";
 
 // how to handle a click on the newsletter row
@@ -35,4 +39,27 @@ export function actionForNewsletterClick(
     return "open";
   }
   return downloadInProgress ? "nothing" : "download";
+}
+
+export function downloadingNewsletterIds(
+  transferring: ReadonlyMap<number, ReadonlySet<FileType>>,
+  requestedId: number | null,
+): ReadonlySet<number> {
+  const ids = new Set<number>();
+  for (const [id, fileTypes] of transferring) {
+    if (fileTypes.size > 0) {
+      ids.add(id);
+    }
+  }
+  if (requestedId !== null) {
+    ids.add(requestedId);
+  }
+  return ids;
+}
+
+export function sameNewsletterIds(
+  a: ReadonlySet<number>,
+  b: ReadonlySet<number>,
+): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
 }

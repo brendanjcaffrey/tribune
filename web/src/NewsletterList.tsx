@@ -18,10 +18,11 @@ import {
 import { WorkerInstance } from "./WorkerInstance";
 import library, { Newsletter } from "./Library";
 import {
-  downloadNewsletterCallbackAtom,
+  newsletterClickedCallbackAtom,
   showNewsletterFileCallbackAtom,
   filterAtom,
   showNewsletterContextMenuCallbackAtom,
+  downloadingNewsletterIdsAtom,
   store,
 } from "./State";
 import { SortableNewsletter } from "./SortableNewsletter";
@@ -30,8 +31,11 @@ import { files } from "./Files";
 import { compareNewslettersForDisplay } from "./compareNewsletters";
 import {
   actionForNewsletterClick,
+  downloadingNewsletterIds,
   isDownloaded,
   isSourceDownloaded,
+  sameNewsletterIds,
+  type ClickableNewsletter,
 } from "./Downloaded";
 import { authorWithDomain, sourceUrl } from "./Util";
 import { GetBodyHeight } from "./Height";
@@ -104,6 +108,7 @@ const gridOptions: GridOptions = {
             {params.value.isDownloading && (
               <Spinner
                 animation="border"
+                title="Downloading"
                 style={{
                   width: 12,
                   height: 12,
@@ -155,7 +160,7 @@ const gridOptions: GridOptions = {
   },
   onRowClicked: (event) => {
     store
-      .get(downloadNewsletterCallbackAtom)
+      .get(newsletterClickedCallbackAtom)
       .fn(event.data as SortableNewsletter);
   },
 };
@@ -187,12 +192,13 @@ function NewsletterList({
   const setShowNewsletterFileCallback = useSetAtom(
     showNewsletterFileCallbackAtom,
   );
-  const setDownloadNewsletterCallback = useSetAtom(
-    downloadNewsletterCallbackAtom,
+  const setNewsletterClickedCallback = useSetAtom(
+    newsletterClickedCallbackAtom,
   );
   const setShowNewsletterContextMenuCallback = useSetAtom(
     showNewsletterContextMenuCallbackAtom,
   );
+  const setDownloadingNewsletterIds = useSetAtom(downloadingNewsletterIdsAtom);
 
   // recompute when the os color scheme flips so the grid tracks bootstrap's
   // light/dark css variables
@@ -210,16 +216,36 @@ function NewsletterList({
     // colorScheme drives the re-read of the dom css vars, which the linter can't see
   }, [colorScheme]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const downloadingIds = useCallback(
+    () =>
+      downloadingNewsletterIds(
+        inProgressDownloads.current,
+        pendingRequest.current?.id ?? null,
+      ),
+    [],
+  );
+
   // the same thing the spinner is drawn from: something is already on its way
   // for this newsletter
-  const downloadInProgress = useCallback((id: number) => {
-    return (
-      inProgressDownloads.current.has(id) || pendingRequest.current?.id === id
-    );
-  }, []);
+  const downloadInProgress = useCallback(
+    (id: number) => downloadingIds().has(id),
+    [downloadingIds],
+  );
+
+  const publishedDownloads = useRef<ReadonlySet<number> | null>(null);
+  const publishDownloadingNewsletters = useCallback(() => {
+    const ids = downloadingIds();
+    const published = publishedDownloads.current;
+    if (published !== null && sameNewsletterIds(published, ids)) {
+      return;
+    }
+    publishedDownloads.current = ids;
+    setDownloadingNewsletterIds(ids);
+  }, [downloadingIds, setDownloadingNewsletterIds]);
 
   const updateNewsletterDownloadStatus = useCallback(
     (id: number) => {
+      publishDownloadingNewsletters();
       setNewsletters((newsletters) => {
         const idx = newsletters.findIndex((n) => n.id === id);
         if (idx >= 0) {
@@ -234,11 +260,11 @@ function NewsletterList({
         }
       });
     },
-    [setNewsletters, downloadInProgress],
+    [setNewsletters, downloadInProgress, publishDownloadingNewsletters],
   );
 
   const requestFile = useCallback(
-    (newsletter: SortableNewsletter, fileType: FileType, open: boolean) => {
+    (newsletter: ClickableNewsletter, fileType: FileType, open: boolean) => {
       // a download asked for while an open is already waiting on the same file
       // must not cancel that open
       const pending = pendingRequest.current;
@@ -276,8 +302,8 @@ function NewsletterList({
   }, [setShowNewsletterFileCallback, requestFile]);
 
   useEffect(() => {
-    setDownloadNewsletterCallback({
-      fn: (newsletter: SortableNewsletter) => {
+    setNewsletterClickedCallback({
+      fn: (newsletter: ClickableNewsletter) => {
         switch (
           actionForNewsletterClick(
             newsletter,
@@ -288,8 +314,9 @@ function NewsletterList({
             requestFile(newsletter, "epub", true);
             break;
           case "download":
-            // the download leaves the list where it is, so the reader is not
-            // dropped into an article minutes after asking for it
+            // the download leaves the list, or the search panel it was clicked
+            // in, where it is, so the reader is not dropped into an article
+            // minutes after asking for it
             requestFile(newsletter, "epub", false);
             break;
           case "nothing":
@@ -297,7 +324,7 @@ function NewsletterList({
         }
       },
     });
-  }, [setDownloadNewsletterCallback, requestFile, downloadInProgress]);
+  }, [setNewsletterClickedCallback, requestFile, downloadInProgress]);
 
   useEffect(() => {
     setShowNewsletterContextMenuCallback({
@@ -309,6 +336,7 @@ function NewsletterList({
 
   const updateNewsletters = useCallback(async () => {
     const newsletters = await library().getAllNewsletters();
+    const downloading = downloadingIds();
     setNewsletters(
       newsletters
         .filter((n) => !n.deleted)
@@ -318,7 +346,7 @@ function NewsletterList({
             ...n,
             createdAt: new Date(n.createdAt),
             sortIndex: i,
-            downloadInProgress: downloadInProgress(n.id),
+            downloadInProgress: downloading.has(n.id),
           };
         }),
     );
@@ -326,7 +354,7 @@ function NewsletterList({
     setTimeout(() => {
       gridRef.current?.api.refreshCells({ force: true });
     }, 1);
-  }, [setNewsletters, downloadInProgress]);
+  }, [setNewsletters, downloadingIds]);
 
   useEffect(() => {
     const listener = WorkerInstance.addMessageListener(async (message) => {
@@ -382,6 +410,9 @@ function NewsletterList({
             downloads.set(message.id, new Set());
           }
           downloads.get(message.id)?.add(message.fileType);
+          // a download this client never asked for - one download mode started -
+          // becomes visible here, so the published set has to keep up with it
+          publishDownloadingNewsletters();
         } else {
           if (
             message.status === "error" ||
@@ -402,6 +433,7 @@ function NewsletterList({
       }
     });
     updateNewsletters();
+    publishDownloadingNewsletters();
     return () => {
       WorkerInstance.removeMessageListener(listener);
     };
@@ -409,6 +441,7 @@ function NewsletterList({
     updateNewsletters,
     setDisplayedNewsletterData,
     updateNewsletterDownloadStatus,
+    publishDownloadingNewsletters,
   ]);
 
   useEffect(() => {

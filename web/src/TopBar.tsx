@@ -227,6 +227,7 @@ export default function TopBar({
       </Navbar>
       <ContentSearchPanel
         showContentSearch={showContentSearch}
+        newsletterShown={newsletterShown}
         toggleShowContentSearch={toggleShowContentSearch}
       />
       <DownloadsPanel

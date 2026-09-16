@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   actionForNewsletterClick,
+  downloadingNewsletterIds,
   isDownloaded,
   isSourceDownloaded,
+  sameNewsletterIds,
 } from "../src/Downloaded";
+import { FileType } from "../src/WorkerTypes";
 
 const VERSION = "2025-09-01 12:00:00.000000+00";
 const NEWER_VERSION = "2025-09-02 12:00:01.000000+00";
@@ -102,5 +105,85 @@ describe("actionForNewsletterClick", () => {
         true,
       ),
     ).toBe("nothing");
+  });
+});
+
+// what the worker says is moving right now, keyed by newsletter
+function transferring(
+  entries: [number, FileType[]][],
+): Map<number, Set<FileType>> {
+  return new Map(entries.map(([id, fileTypes]) => [id, new Set(fileTypes)]));
+}
+
+describe("downloadingNewsletterIds", () => {
+  it("is empty when nothing is on its way", () => {
+    expect([...downloadingNewsletterIds(transferring([]), null)]).toEqual([]);
+  });
+
+  it("includes a newsletter the worker is transferring", () => {
+    expect([
+      ...downloadingNewsletterIds(transferring([[1, ["epub"]]]), null),
+    ]).toEqual([1]);
+  });
+
+  it("includes a newsletter asked for but not yet transferring", () => {
+    // the click has been made and the worker has not said anything back yet,
+    // which is exactly when a reader is waiting for the row to react
+    expect([...downloadingNewsletterIds(transferring([]), 7)]).toEqual([7]);
+  });
+
+  it("counts a newsletter both asked for and transferring once", () => {
+    expect([
+      ...downloadingNewsletterIds(transferring([[1, ["epub"]]]), 1),
+    ]).toEqual([1]);
+  });
+
+  it("is downloading whichever file is moving", () => {
+    // a row says the newsletter is busy, not which of its files is
+    expect([
+      ...downloadingNewsletterIds(transferring([[1, ["source"]]]), null),
+    ]).toEqual([1]);
+  });
+
+  it("leaves out a newsletter whose transfers have all finished", () => {
+    expect([
+      ...downloadingNewsletterIds(transferring([[1, []]]), null),
+    ]).toEqual([]);
+  });
+
+  it("answers for every newsletter on its way at once", () => {
+    expect(
+      [
+        ...downloadingNewsletterIds(
+          transferring([
+            [1, ["epub"]],
+            [2, ["source", "epub"]],
+          ]),
+          3,
+        ),
+      ].sort(),
+    ).toEqual([1, 2, 3]);
+  });
+});
+
+describe("sameNewsletterIds", () => {
+  it("is true for two empty answers", () => {
+    expect(sameNewsletterIds(new Set(), new Set())).toBe(true);
+  });
+
+  it("is true for the same newsletters in a different order", () => {
+    expect(sameNewsletterIds(new Set([1, 2]), new Set([2, 1]))).toBe(true);
+  });
+
+  it("is false once a newsletter starts downloading", () => {
+    expect(sameNewsletterIds(new Set([1]), new Set([1, 2]))).toBe(false);
+  });
+
+  it("is false once a newsletter has finished", () => {
+    expect(sameNewsletterIds(new Set([1, 2]), new Set([1]))).toBe(false);
+  });
+
+  it("is false when one newsletter is swapped for another", () => {
+    expect(sameNewsletterIds(new Set([1]), new Set([2]))).toBe(false);
   });
 });
