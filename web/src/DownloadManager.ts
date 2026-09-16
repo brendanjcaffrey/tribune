@@ -7,6 +7,7 @@ import {
 } from "./WorkerTypes";
 import library from "./Library";
 import { compareNewslettersForDownloading } from "./compareNewsletters";
+import { isDownloaded, isSourceDownloaded } from "./Downloaded";
 import { Mutex } from "async-mutex";
 
 type DownloadAttemptResult = "succeeded" | "failed" | "aborted";
@@ -81,7 +82,7 @@ export class DownloadManager {
       .sort(compareNewslettersForDownloading);
     let downloadedAny = false;
     for (const newsletter of unreadNewsletters) {
-      if (newsletter.epubVersion != newsletter.epubUpdatedAt) {
+      if (!isDownloaded(newsletter)) {
         downloadedAny = true;
         if ((await this.downloadFile(newsletter.id, "epub")) == "aborted") {
           return;
@@ -93,7 +94,7 @@ export class DownloadManager {
       for (const newsletter of unreadNewsletters) {
         if (
           newsletter.sourceMimeType == "application/pdf" &&
-          newsletter.sourceVersion != newsletter.sourceUpdatedAt
+          !isSourceDownloaded(newsletter)
         ) {
           downloadedAny = true;
           if ((await this.downloadFile(newsletter.id, "source")) == "aborted") {
@@ -198,12 +199,12 @@ export class DownloadManager {
     if (newsletter && fileExistsOnDisk) {
       switch (msg.fileType) {
         case "epub":
-          if (newsletter.epubVersion != newsletter.epubUpdatedAt) {
+          if (!isDownloaded(newsletter)) {
             needsDownload = true;
           }
           break;
         case "source":
-          if (newsletter.sourceVersion != newsletter.sourceUpdatedAt) {
+          if (!isSourceDownloaded(newsletter)) {
             needsDownload = true;
           }
           break;
@@ -328,14 +329,14 @@ export class DownloadManager {
 
   async touchFile(id: number, fileType: FileType) {
     if (fileType === "epub") {
-      library().updateNewsletter(id, (n) => {
+      await library().updateNewsletter(id, (n) => {
         return {
           epubVersion: n.epubUpdatedAt,
           epubLastAccessedAt: new Date().toISOString(),
         };
       });
     } else {
-      library().updateNewsletter(id, (n) => {
+      await library().updateNewsletter(id, (n) => {
         return {
           sourceVersion: n.sourceUpdatedAt,
           sourceLastAccessedAt: new Date().toISOString(),

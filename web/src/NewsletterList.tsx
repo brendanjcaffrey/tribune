@@ -18,6 +18,7 @@ import {
 import { WorkerInstance } from "./WorkerInstance";
 import library, { Newsletter } from "./Library";
 import {
+  downloadNewsletterCallbackAtom,
   showNewsletterFileCallbackAtom,
   filterAtom,
   showNewsletterContextMenuCallbackAtom,
@@ -27,6 +28,11 @@ import { SortableNewsletter } from "./SortableNewsletter";
 import { buildMainMessage, FileType } from "./WorkerTypes";
 import { files } from "./Files";
 import { compareNewslettersForDisplay } from "./compareNewsletters";
+import {
+  actionForNewsletterClick,
+  isDownloaded,
+  isSourceDownloaded,
+} from "./Downloaded";
 import { authorWithDomain, sourceUrl } from "./Util";
 import { GetBodyHeight } from "./Height";
 import {
@@ -58,8 +64,8 @@ const gridOptions: GridOptions = {
       flex: 4,
       valueGetter: (p) => ({
         title: p.data.title,
-        hasEpub: p.data.epubLastAccessedAt !== null,
-        hasSource: p.data.sourceLastAccessedAt !== null,
+        isDownloaded: isDownloaded(p.data),
+        hasSource: isSourceDownloaded(p.data),
         isLink: sourceUrl(p.data.sourceId) !== null,
         isDownloading: p.data.downloadInProgress,
       }),
@@ -68,7 +74,7 @@ const gridOptions: GridOptions = {
       getQuickFilterText: (p) => p.value?.title ?? "",
       equals: (a, b) =>
         a?.title === b?.title &&
-        a?.hasEpub === b?.hasEpub &&
+        a?.isDownloaded === b?.isDownloaded &&
         a?.hasSource === b?.hasSource &&
         a?.isLink === b?.isLink &&
         a?.isDownloading === b?.isDownloading,
@@ -76,9 +82,10 @@ const gridOptions: GridOptions = {
         return (
           <>
             {params.value.title}
-            {params.value.hasEpub && (
+            {params.value.isDownloaded && (
               <Book
                 size={13}
+                title="Downloaded"
                 style={{ verticalAlign: "middle", marginLeft: "3px" }}
               />
             )}
@@ -148,8 +155,8 @@ const gridOptions: GridOptions = {
   },
   onRowClicked: (event) => {
     store
-      .get(showNewsletterFileCallbackAtom)
-      .fn(event.data as SortableNewsletter, "epub");
+      .get(downloadNewsletterCallbackAtom)
+      .fn(event.data as SortableNewsletter);
   },
 };
 
@@ -157,16 +164,19 @@ interface NewsletterListProps {
   setNewsletterData: (newsletter: Newsletter, contents: ArrayBuffer) => void;
 }
 
-interface PendingDownload {
+interface PendingRequest {
   id: number;
   fileType: FileType;
+  // whether the reader opens once the file is here. a newsletter downloaded on
+  // demand from the list does not open; the context menu always opens
+  open: boolean;
 }
 
 function NewsletterList({
   setNewsletterData: setDisplayedNewsletterData,
 }: NewsletterListProps) {
   const gridRef = useRef<AgGridReact>(null);
-  const pendingDownload = useRef<PendingDownload | null>(null);
+  const pendingRequest = useRef<PendingRequest | null>(null);
   const [newsletters, setNewsletters] = useState<SortableNewsletter[]>([]);
   const [windowWidth, windowHeight] = useWindowSize();
   const inProgressDownloads = useRef<Map<number, Set<FileType>>>(new Map());
@@ -176,6 +186,9 @@ function NewsletterList({
   const filter = useAtomValue(filterAtom);
   const setShowNewsletterFileCallback = useSetAtom(
     showNewsletterFileCallbackAtom,
+  );
+  const setDownloadNewsletterCallback = useSetAtom(
+    downloadNewsletterCallbackAtom,
   );
   const setShowNewsletterContextMenuCallback = useSetAtom(
     showNewsletterContextMenuCallbackAtom,
@@ -197,6 +210,14 @@ function NewsletterList({
     // colorScheme drives the re-read of the dom css vars, which the linter can't see
   }, [colorScheme]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the same thing the spinner is drawn from: something is already on its way
+  // for this newsletter
+  const downloadInProgress = useCallback((id: number) => {
+    return (
+      inProgressDownloads.current.has(id) || pendingRequest.current?.id === id
+    );
+  }, []);
+
   const updateNewsletterDownloadStatus = useCallback(
     (id: number) => {
       setNewsletters((newsletters) => {
@@ -205,9 +226,7 @@ function NewsletterList({
           const updated = [...newsletters];
           updated[idx] = {
             ...updated[idx],
-            downloadInProgress:
-              inProgressDownloads.current.has(id) ||
-              pendingDownload.current?.id === id,
+            downloadInProgress: downloadInProgress(id),
           };
           return updated;
         } else {
@@ -215,27 +234,70 @@ function NewsletterList({
         }
       });
     },
-    [setNewsletters],
+    [setNewsletters, downloadInProgress],
+  );
+
+  const requestFile = useCallback(
+    (newsletter: SortableNewsletter, fileType: FileType, open: boolean) => {
+      // a download asked for while an open is already waiting on the same file
+      // must not cancel that open
+      const pending = pendingRequest.current;
+      const openIsPending =
+        pending !== null &&
+        pending.id === newsletter.id &&
+        pending.fileType === fileType &&
+        pending.open;
+      pendingRequest.current = {
+        id: newsletter.id,
+        fileType: fileType,
+        open: open || openIsPending,
+      };
+      updateNewsletterDownloadStatus(newsletter.id);
+      WorkerInstance.postMessage(
+        buildMainMessage("download file", {
+          id: newsletter.id,
+          fileType: fileType,
+          mime:
+            fileType == "epub"
+              ? "application/epub+zip"
+              : newsletter.sourceMimeType,
+        }),
+      );
+    },
+    [updateNewsletterDownloadStatus],
   );
 
   useEffect(() => {
     setShowNewsletterFileCallback({
       fn: (newsletter: SortableNewsletter, fileType: FileType) => {
-        pendingDownload.current = { id: newsletter.id, fileType: fileType };
-        updateNewsletterDownloadStatus(newsletter.id);
-        WorkerInstance.postMessage(
-          buildMainMessage("download file", {
-            id: newsletter.id,
-            fileType: fileType,
-            mime:
-              fileType == "epub"
-                ? "application/epub+zip"
-                : newsletter.sourceMimeType,
-          }),
-        );
+        requestFile(newsletter, fileType, true);
       },
     });
-  }, [setShowNewsletterFileCallback, updateNewsletterDownloadStatus]);
+  }, [setShowNewsletterFileCallback, requestFile]);
+
+  useEffect(() => {
+    setDownloadNewsletterCallback({
+      fn: (newsletter: SortableNewsletter) => {
+        switch (
+          actionForNewsletterClick(
+            newsletter,
+            downloadInProgress(newsletter.id),
+          )
+        ) {
+          case "open":
+            requestFile(newsletter, "epub", true);
+            break;
+          case "download":
+            // the download leaves the list where it is, so the reader is not
+            // dropped into an article minutes after asking for it
+            requestFile(newsletter, "epub", false);
+            break;
+          case "nothing":
+            break;
+        }
+      },
+    });
+  }, [setDownloadNewsletterCallback, requestFile, downloadInProgress]);
 
   useEffect(() => {
     setShowNewsletterContextMenuCallback({
@@ -256,7 +318,7 @@ function NewsletterList({
             ...n,
             createdAt: new Date(n.createdAt),
             sortIndex: i,
-            downloadInProgress: inProgressDownloads.current.has(n.id),
+            downloadInProgress: downloadInProgress(n.id),
           };
         }),
     );
@@ -264,19 +326,24 @@ function NewsletterList({
     setTimeout(() => {
       gridRef.current?.api.refreshCells({ force: true });
     }, 1);
-  }, [setNewsletters]);
+  }, [setNewsletters, downloadInProgress]);
 
   useEffect(() => {
     const listener = WorkerInstance.addMessageListener(async (message) => {
       if (message.type == "newsletters updated") {
         updateNewsletters();
       } else if (message.type == "file fetched") {
+        const pending = pendingRequest.current;
         if (
-          message.fileType === pendingDownload.current?.fileType &&
-          message.id === pendingDownload.current?.id
+          pending !== null &&
+          message.fileType === pending.fileType &&
+          message.id === pending.id
         ) {
-          pendingDownload.current = null;
+          pendingRequest.current = null;
           updateNewsletterDownloadStatus(message.id);
+          if (!pending.open) {
+            return;
+          }
           if (message.fileType === "epub") {
             const file = await files().tryReadFile(
               message.fileType,
@@ -319,10 +386,10 @@ function NewsletterList({
           if (
             message.status === "error" ||
             (message.status === "canceled" &&
-              pendingDownload.current?.id === message.id &&
-              pendingDownload.current?.fileType === message.fileType)
+              pendingRequest.current?.id === message.id &&
+              pendingRequest.current?.fileType === message.fileType)
           ) {
-            pendingDownload.current = null;
+            pendingRequest.current = null;
           }
           if (downloads.has(message.id)) {
             downloads.get(message.id)?.delete(message.fileType);
