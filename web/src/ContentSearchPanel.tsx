@@ -6,6 +6,7 @@ import { buildMainMessage, type ContentSearchResult } from "./WorkerTypes";
 import {
   newsletterClickedCallbackAtom,
   downloadingNewsletterIdsAtom,
+  showNewsletterContextMenuCallbackAtom,
 } from "./State";
 import { refreshResults } from "./ContentSearchResults";
 import { isDownloaded } from "./Downloaded";
@@ -47,6 +48,9 @@ function ContentSearchPanel({
   const searchGeneration = useRef(0);
   const newsletterClicked = useAtomValue(newsletterClickedCallbackAtom);
   const downloadingNewsletterIds = useAtomValue(downloadingNewsletterIdsAtom);
+  const showNewsletterContextMenu = useAtomValue(
+    showNewsletterContextMenuCallbackAtom,
+  );
 
   const refresh = useCallback(async () => {
     const current = shownResults.current;
@@ -153,6 +157,14 @@ function ContentSearchPanel({
                 key={newsletter.id}
                 action
                 onClick={() => newsletterClicked.fn(newsletter)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  showNewsletterContextMenu.fn({
+                    newsletter: newsletter,
+                    mouseX: e.clientX + 2,
+                    mouseY: e.clientY - 6,
+                  });
+                }}
               >
                 {/* a read result is grayed out, the same as a read row in the
                     library list */}

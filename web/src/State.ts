@@ -1,5 +1,4 @@
 import { atom, createStore } from "jotai";
-import { SortableNewsletter } from "./SortableNewsletter";
 import { NewsletterContextMenuData } from "./NewsletterContextMenu";
 import { ClickableNewsletter } from "./Downloaded";
 import { FileType } from "./WorkerTypes";
@@ -12,7 +11,7 @@ export const anyDownloadErrorsAtom = atom(false);
 
 // opening a newsletter's file: fetch it if it isn't here, then show it
 export const showNewsletterFileCallbackAtom = atom({
-  fn: (_: SortableNewsletter, __: FileType) => {}, // eslint-disable-line
+  fn: (_: ClickableNewsletter, __: FileType) => {}, // eslint-disable-line
 });
 
 // download a newsletter if it isn't, otherwise open

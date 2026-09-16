@@ -295,7 +295,7 @@ function NewsletterList({
 
   useEffect(() => {
     setShowNewsletterFileCallback({
-      fn: (newsletter: SortableNewsletter, fileType: FileType) => {
+      fn: (newsletter: ClickableNewsletter, fileType: FileType) => {
         requestFile(newsletter, fileType, true);
       },
     });

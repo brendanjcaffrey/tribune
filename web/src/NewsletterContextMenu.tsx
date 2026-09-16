@@ -1,10 +1,11 @@
-import { SortableNewsletter } from "./SortableNewsletter";
 import { useEffect, useRef, useState } from "react";
 import { WorkerInstance } from "./WorkerInstance";
 import { buildMainMessage } from "./WorkerTypes";
 import { useAtomValue } from "jotai";
 import { showNewsletterFileCallbackAtom } from "./State";
 import { openSourceUrl, sourceUrl } from "./Util";
+import type { Newsletter } from "./Library";
+import type { ClickableNewsletter } from "./Downloaded";
 
 import {
   Book,
@@ -15,8 +16,11 @@ import {
   Trash,
 } from "react-bootstrap-icons";
 
+export type ContextMenuNewsletter = ClickableNewsletter &
+  Pick<Newsletter, "read" | "sourceId">;
+
 export interface NewsletterContextMenuData {
-  newsletter: SortableNewsletter;
+  newsletter: ContextMenuNewsletter;
   mouseX: number;
   mouseY: number;
 }
