@@ -98,6 +98,7 @@ const config: ViteConfig = {
       "/users": "http://localhost:1847",
       "/auth": "http://localhost:1847",
       "/newsletters": "http://localhost:1847",
+      "/search": "http://localhost:1847",
     },
   },
 };

@@ -20,6 +20,9 @@ HALF_SECOND = Rational(1, 2)
 CREATE_TEST_USER_QUERY = 'INSERT INTO users (username, password_sha256) VALUES ($1, $2);'
 CREATE_TEST_NEWSLETTER_QUERY = 'INSERT INTO newsletters (id, title, author, source_id, source_mime_type, read, deleted, progress, created_at, updated_at, epub_updated_at, source_updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);'
 UPDATE_TEST_NEWSLETTER_UPDATED_AT = 'UPDATE newsletters SET updated_at = $1 WHERE id = $2;'
+# the search vector is a generated column, so putting the text in is all the
+# indexing a spec has to do
+INDEX_TEST_NEWSLETTER_QUERY = 'INSERT INTO newsletter_texts (newsletter_id, text) VALUES ($1, $2);'
 
 RSpec.describe 'Tribune Server' do
   include Rack::Test::Methods
@@ -70,6 +73,13 @@ RSpec.describe 'Tribune Server' do
       conn.exec(CREATE_TEST_NEWSLETTER_QUERY, [id, title, author, source_id, source_mime_type, read, deleted, progress,
                                                created_at.iso8601(6), updated_at.iso8601(6), epub_updated_at.iso8601(6),
                                                source_updated_at.iso8601(6)])
+    end
+  end
+
+  # content search
+  def index_newsletter(id, text)
+    DB_POOL.with do |conn|
+      conn.exec(INDEX_TEST_NEWSLETTER_QUERY, [id, text])
     end
   end
 
@@ -1633,6 +1643,194 @@ RSpec.describe 'Tribune Server' do
       post '/newsletters/raw', { metadata: metadata_file, raw_source_file: html_file }, get_auth_header
       expect(last_response).to be_ok
       expect(enqueued_images).to eq([])
+    end
+  end
+
+  describe 'GET /search' do
+    before do
+      create_user
+    end
+
+    def padding(times = 5)
+      'padding words to give the document some length. ' * times
+    end
+
+    # padded on both sides so an excerpt has somewhere to move to & a match is
+    # never simply the whole document
+    def create_indexed_newsletter(id, text, **attributes)
+      create_newsletter(id: id, **attributes)
+      index_newsletter(id, "#{padding}#{text} #{padding}")
+    end
+
+    def search(query)
+      get '/search', { query: query }, get_auth_header
+      expect(last_response).to be_ok
+      JSON.parse(last_response.body)['result']
+    end
+
+    def search_ids(query)
+      search(query).map { |row| row['id'] }
+    end
+
+    it 'returns an error if no auth header' do
+      get '/search', { query: 'hydroelectric' }
+      expect(last_response.status).to eq(401)
+    end
+
+    it 'returns an error if expired jwt' do
+      get '/search', { query: 'hydroelectric' }, get_expired_auth_header
+      expect(last_response.status).to eq(401)
+    end
+
+    it 'returns an error if invalid jwt' do
+      get '/search', { query: 'hydroelectric' }, get_invalid_auth_header
+      expect(last_response.status).to eq(401)
+    end
+
+    it 'returns an error if no query is given' do
+      get '/search', {}, get_auth_header
+      expect(last_response.status).to eq(400)
+    end
+
+    it 'returns an error if the query is blank' do
+      get '/search', { query: '   ' }, get_auth_header
+      expect(last_response.status).to eq(400)
+    end
+
+    it 'returns the newsletters whose text matches' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.')
+      create_indexed_newsletter(2, 'a recipe for sourdough bread.')
+
+      expect(search_ids('hydroelectric')).to eq([1])
+    end
+
+    it 'returns nothing when nothing matches' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.')
+
+      expect(search('sourdough')).to eq([])
+    end
+
+    it 'returns nothing when the library has never been indexed' do
+      create_newsletter(id: 1, title: 'hydroelectric dams')
+
+      expect(search('hydroelectric')).to eq([])
+    end
+
+    # the better match here is the older of the two, so passing this cannot be
+    # the recency tie-break in disguise
+    it 'returns the best match first' do
+      create_indexed_newsletter(1, 'dams, dams and more dams. an article about dams, built on dams.')
+      create_indexed_newsletter(2, 'a passing mention of dams in an article about something else.')
+
+      results = search('dams')
+      expect(results.map { |row| row['id'] }).to eq([1, 2])
+      expect(results[0]['rank']).to be > results[1]['rank']
+    end
+
+    it 'puts the more recent newsletter first when two match equally well' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.')
+      create_indexed_newsletter(2, 'a treatise on hydroelectric dams.')
+
+      results = search('hydroelectric')
+      expect(results.map { |row| row['id'] }).to eq([2, 1])
+      expect(results[0]['rank']).to eq(results[1]['rank'])
+    end
+
+    # clients join the ids against their own library, so anything the server
+    # said about a newsletter's state could only contradict them
+    it 'returns an id, a rank and one excerpt, and nothing about the newsletter' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.', title: 'Dams', author: 'Jane Author',
+                                                                        read: true, progress: '0.5000')
+
+      results = search('hydroelectric')
+      expect(results.size).to eq(1)
+      expect(results[0].keys).to contain_exactly('id', 'rank', 'excerpt')
+      expect(results[0]['id']).to eq(1)
+      expect(results[0]['rank']).to be_positive
+    end
+
+    it 'returns an excerpt of the passage that matched, as plain text' do
+      create_newsletter(id: 1)
+      index_newsletter(1, "the opening sentence mentions marmalade. #{padding(40)} a treatise on hydroelectric dams. #{padding(40)}")
+
+      excerpt = search('hydroelectric')[0]['excerpt']
+      expect(excerpt).to include('hydroelectric dams')
+      expect(excerpt).not_to include('marmalade')
+      expect(excerpt).not_to include('<b>')
+      expect(excerpt.split.size).to be <= 45
+    end
+
+    it 'returns a newsletter the reader has already read' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.', read: true)
+
+      expect(search_ids('hydroelectric')).to eq([1])
+    end
+
+    it 'never returns a deleted newsletter' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.', deleted: true)
+
+      expect(search('hydroelectric')).to eq([])
+    end
+
+    it 'requires a quoted phrase exactly' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.')
+      create_indexed_newsletter(2, 'hydroelectric power, and separately, beaver dams.')
+
+      expect(search_ids('"hydroelectric dams"')).to eq([1])
+      expect(search_ids('hydroelectric dams')).to contain_exactly(1, 2)
+    end
+
+    it 'excludes a word prefixed with a minus' do
+      create_indexed_newsletter(1, 'hydroelectric dams and the silting of reservoirs.')
+      create_indexed_newsletter(2, 'hydroelectric dams and nothing else at all.')
+
+      expect(search_ids('dams -silting')).to eq([2])
+    end
+
+    # postgres ranks any query carrying an exclusion at 1e-20, so without the
+    # exclusion being stripped before ranking the better match here would lose
+    # to the newer one on the tie-break
+    it 'still ranks the best match first when a word is excluded' do
+      create_indexed_newsletter(1, 'dams, dams and more dams. an article about dams, built on dams.')
+      create_indexed_newsletter(2, 'a passing mention of dams in an article about something else.')
+
+      results = search('dams -silting')
+      expect(results.map { |row| row['id'] }).to eq([1, 2])
+      expect(results[0]['rank']).to be > results[1]['rank']
+    end
+
+    # nothing positive was asked for, so there is nothing to rank on & the
+    # newest comes first
+    it 'returns everything that lacks the word when the query is only an exclusion' do
+      create_indexed_newsletter(1, 'hydroelectric dams and nothing else at all.')
+      create_indexed_newsletter(2, 'hydroelectric dams and the silting of reservoirs.')
+      create_indexed_newsletter(3, 'a recipe for sourdough bread.')
+
+      results = search('-silting')
+      expect(results.map { |row| row['id'] }).to eq([3, 1])
+      expect(results.map { |row| row['rank'] }).to all(eq(0))
+    end
+
+    it 'runs a query full of stray punctuation rather than erroring' do
+      create_indexed_newsletter(1, 'a treatise on hydroelectric dams.')
+
+      expect(search_ids('what?! ((( dams <-> :: !')).to eq([1])
+    end
+
+    it 'finds a newsletter that used another form of the word' do
+      create_indexed_newsletter(1, 'the borrower defaulted on the loan.')
+
+      expect(search_ids('defaulting')).to eq([1])
+    end
+
+    it 'returns no more than fifty results' do
+      (1..60).each { |id| create_indexed_newsletter(id, 'a treatise on hydroelectric dams.') }
+
+      results = search('hydroelectric')
+      expect(results.size).to eq(50)
+      # every one of them matches equally well, so the fifty that come back are
+      # the fifty most recent
+      expect(results.map { |row| row['id'] }).to eq((11..60).to_a.reverse)
     end
   end
 end

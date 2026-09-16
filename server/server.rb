@@ -85,6 +85,38 @@ SOURCE_RECEIVED_NEWSLETTER_QUERY = <<-SQL
   WHERE id = $1;
 SQL
 
+SEARCH_RESULT_LIMIT = 50
+SEARCH_HEADLINE_OPTIONS = 'MaxFragments=1, MaxWords=35, MinWords=25, StartSel="", StopSel=""'
+# content search. `websearch_to_tsquery` gives quoted words as required, -word as excluded.
+# sorts by relevance then created. only ever returns a single page to avoid pagination nightmares.
+SEARCH_NEWSLETTERS_QUERY = <<~SQL.freeze
+  WITH q AS (
+    SELECT websearch_to_tsquery('english', $1) AS query
+  ),
+  qs AS (
+    SELECT query, NULLIF(querytree(query), 'T')::tsquery AS ranked_query FROM q
+  ),
+  matches AS (
+    SELECT n.id,
+           n.created_at,
+           t.text,
+           COALESCE(ts_rank(t.search_vector, qs.ranked_query), 0) AS rank
+    FROM newsletter_texts t
+    JOIN newsletters n ON n.id = t.newsletter_id
+    CROSS JOIN qs
+    WHERE n.deleted = FALSE
+      AND t.search_vector @@ qs.query
+    ORDER BY rank DESC, n.created_at DESC, n.id DESC
+    LIMIT #{SEARCH_RESULT_LIMIT}
+  )
+  SELECT m.id,
+         m.rank,
+         ts_headline('english', m.text, q.query, '#{SEARCH_HEADLINE_OPTIONS}') AS excerpt
+  FROM matches m
+  CROSS JOIN q
+  ORDER BY m.rank DESC, m.created_at DESC, m.id DESC;
+SQL
+
 EPUB_MIME_TYPE = 'application/epub+zip'
 PDF_MIME_TYPE = 'application/pdf'
 HTML_MIME_TYPE = 'text/html'
@@ -462,5 +494,19 @@ class Server < Sinatra::Base
 
     FileUtils.move(epub_tempfile.path, epub_path(result.first['id']))
     'epub updated'
+  end
+
+  get '/search' do
+    halt 401, 'Unauthorized' unless authed?
+    search_text = params[:query].to_s.strip
+    halt 400, 'Missing query' if search_text.empty?
+
+    result = query(SEARCH_NEWSLETTERS_QUERY, [search_text])
+    result.each do |row|
+      row['id'] = row['id'].to_i
+      row['rank'] = row['rank'].to_f
+    end
+
+    json({ result: result })
   end
 end
