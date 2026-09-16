@@ -37,6 +37,10 @@ import {
   sameNewsletterIds,
   type ClickableNewsletter,
 } from "./Downloaded";
+import {
+  downloadedOnlyAtom,
+  newslettersForLibraryList,
+} from "./DownloadedOnly";
 import { authorWithDomain, sourceUrl } from "./Util";
 import { GetBodyHeight } from "./Height";
 import {
@@ -189,6 +193,7 @@ function NewsletterList({
     useState<NewsletterContextMenuData | null>(null);
 
   const filter = useAtomValue(filterAtom);
+  const downloadedOnly = useAtomValue(downloadedOnlyAtom);
   const setShowNewsletterFileCallback = useSetAtom(
     showNewsletterFileCallbackAtom,
   );
@@ -450,6 +455,11 @@ function NewsletterList({
     }
   }, [filter]);
 
+  const shownNewsletters = useMemo(
+    () => newslettersForLibraryList(newsletters, downloadedOnly),
+    [newsletters, downloadedOnly],
+  );
+
   return (
     <>
       <div
@@ -466,7 +476,7 @@ function NewsletterList({
           ref={gridRef}
           theme={agTheme}
           gridOptions={gridOptions}
-          rowData={newsletters}
+          rowData={shownNewsletters}
           getRowId={(n) => n.data.id.toString()}
         />
       </div>

@@ -18,6 +18,8 @@ import Tooltip from "react-bootstrap/Tooltip";
 
 import {
   ArrowRepeat,
+  Book,
+  BookFill,
   BoxArrowUpRight,
   Download,
   Gear,
@@ -25,6 +27,7 @@ import {
   Search,
   XLg,
 } from "react-bootstrap-icons";
+import { downloadedOnlyAtom } from "./DownloadedOnly";
 import { Newsletter } from "./Library";
 import { isDevelopment } from "./Environment";
 import { openSourceUrl, sourceUrl } from "./Util";
@@ -41,6 +44,7 @@ export default function TopBar({
   closeNewsletter,
 }: TopBarProps) {
   const [filter, setFilter] = useAtom(filterAtom);
+  const [downloadedOnly, setDownloadedOnly] = useAtom(downloadedOnlyAtom);
   const anyDownloadErrors = useAtomValue(anyDownloadErrorsAtom);
   const [showContentSearch, setShowContentSearch] = useState(false);
   const [showDownloads, setShowDownloads] = useState(false);
@@ -157,6 +161,29 @@ export default function TopBar({
                 onChange={(e) => setFilter(e.target.value)}
               />
             </InputGroup>
+            {/* sits outside the md-only group: a reader whose list is narrowed
+                has to be able to see why at any width */}
+            <OverlayTrigger
+              placement="bottom"
+              overlay={
+                <Tooltip>
+                  {downloadedOnly
+                    ? "Showing Downloaded Only"
+                    : "Show Downloaded Only"}
+                </Tooltip>
+              }
+            >
+              <Button
+                variant="link"
+                className="text-white p-1"
+                style={{ opacity: downloadedOnly ? 1 : 0.65 }}
+                onClick={() => setDownloadedOnly(!downloadedOnly)}
+                aria-label="show downloaded only"
+                aria-pressed={downloadedOnly}
+              >
+                {downloadedOnly ? <BookFill size={20} /> : <Book size={20} />}
+              </Button>
+            </OverlayTrigger>
             <div className="d-none d-md-flex align-items-center gap-1">
               <OverlayTrigger
                 placement="bottom"
