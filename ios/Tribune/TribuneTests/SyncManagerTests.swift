@@ -185,13 +185,17 @@ struct SyncManagerTests {
     }
 
     @Test func walksBackwardsThroughFullInitialPages() async {
-        fetcher.all = (101...200).map { item(id: $0) }
-        fetcher.pages = [(1...99).map { item(id: $0) }]
+        // the endpoint hands back the newest first, so the last row of a page is
+        // the oldest one, and that's where the next page picks up
+        let newestFirst = Array((101...200).reversed())
+        let oldestPage = Array((1...99).reversed())
+        fetcher.all = newestFirst.map { item(id: $0) }
+        fetcher.pages = [oldestPage.map { item(id: $0) }]
 
         await makeManager().syncLibrary()
 
         #expect(fetcher.fetchedBefore == [101])
-        #expect(library.put.map(\.id) == Array(101...200) + Array(1...99))
+        #expect(library.put.map(\.id) == newestFirst + oldestPage)
     }
 
     // MARK: - incremental fetches
