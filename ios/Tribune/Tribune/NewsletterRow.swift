@@ -4,15 +4,15 @@ import TextBuilder
 
 struct NewsletterRow: View {
     @EnvironmentObject private var downloadManager: DownloadManager
-    @State private var showContextMenu: Bool = false
 
     let n: Newsletter
-    let tapNewsletters: () -> Void
+    let tapNewsletter: () -> Void
     let openEpub: () -> Void
     let openSource: () -> Void
     let openURL: () -> Void
     let deleteNewsletter: () -> Void
     let toggleRead: () -> Void
+    var excerpt: String? = nil
 
     var body: some View {
         Button(action: tapNewsletter) {
@@ -31,16 +31,16 @@ struct NewsletterRow: View {
                         ProgressView().controlSize(.small)
                     }
                 }
+                if let excerpt {
+                    Text(excerpt)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(n.read ? 0.6 : 1)
         }
         .contentShape(Rectangle())  // ensures the whole row is swipeable
-        .simultaneousGesture(LongPressGesture()
-            .onEnded { _ in
-                contextMenu()
-            }
-        )
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive, action: deleteNewsletter) {
                 Label("Delete", systemImage: "trash")
@@ -54,12 +54,9 @@ struct NewsletterRow: View {
             }
             .tint(.blue)
         }
-        .confirmationDialog(
-            "Newsletter options",
-            isPresented: $showContextMenu,
-            titleVisibility: .hidden,
-            actions: { contextMenuActions() },
-        )
+        .contextMenu {
+            contextMenuActions()
+        }
     }
 
     @ViewBuilder
@@ -87,11 +84,5 @@ struct NewsletterRow: View {
             Button("Open URL", action: { openURL() })
         }
         Button("Delete", role: .destructive, action: { deleteNewsletter() })
-        Button("Cancel", role: .cancel) { }
-    }
-
-    @MainActor
-    func contextMenu() {
-        showContextMenu = true
     }
 }

@@ -5,7 +5,8 @@ import SwiftUI
 struct NewslettersList: View {
     @Environment(\.modelContext) private var modelContext
 
-    let searchText: String
+    let filterText: String
+    let downloadedOnly: Bool
     let tapNewsletter: (_: Newsletter) -> Void
     let openEpub: (_: Newsletter) -> Void
     let openSource: (_: Newsletter) -> Void
@@ -16,7 +17,8 @@ struct NewslettersList: View {
     @Query private var newsletters: [Newsletter]
 
     init(
-        searchText: String,
+        filterText: String,
+        downloadedOnly: Bool,
         tapNewsletter: @escaping (_: Newsletter) -> Void,
         openEpub: @escaping (_: Newsletter) -> Void,
         openSource: @escaping (_: Newsletter) -> Void,
@@ -24,7 +26,8 @@ struct NewslettersList: View {
         deleteNewsletter: @escaping (_: Newsletter) -> Void,
         toggleRead: @escaping (_: Newsletter) -> Void
     ) {
-        self.searchText = searchText
+        self.filterText = filterText
+        self.downloadedOnly = downloadedOnly
         self.tapNewsletter = tapNewsletter
         self.openEpub = openEpub
         self.openSource = openSource
@@ -35,11 +38,11 @@ struct NewslettersList: View {
         let predicate = #Predicate<Newsletter> { n in
             if n.deleted {
                 return false
-            } else if searchText.isEmpty {
+            } else if filterText.isEmpty {
                 return true
             } else {
-                return n.title.localizedStandardContains(searchText)
-                    || n.author.localizedStandardContains(searchText)
+                return n.title.localizedStandardContains(filterText)
+                    || n.author.localizedStandardContains(filterText)
             }
         }
 
@@ -49,23 +52,27 @@ struct NewslettersList: View {
         )
     }
 
+    private var visibleNewsletters: [Newsletter] {
+        newsletters.filter { !downloadedOnly || isDownloaded($0) }
+    }
+
     var body: some View {
         Group {
-            if newsletters.isEmpty && !searchText.isEmpty {
+            if visibleNewsletters.isEmpty && !filterText.isEmpty {
                 ContentUnavailableView(
                     "No Results",
                     systemImage: "magnifyingglass",
-                    description: Text("No newsletters match '\(searchText)'")
+                    description: Text("No newsletters match '\(filterText)'")
                 )
-            } else if newsletters.isEmpty && searchText.isEmpty {
+            } else if visibleNewsletters.isEmpty && filterText.isEmpty {
                 ContentUnavailableView(
                     "No Newsletters",
                     systemImage: "tray",
-                    description: Text("Go add some!")
+                    description: Text(downloadedOnly ? "Download newsletters to read them here, or turn off the downloaded filter." : "Go add some!")
                 )
             } else {
                 List {
-                    ForEach(newsletters) { n in
+                    ForEach(visibleNewsletters) { n in
                         NewsletterRow(
                             n: n,
                             tapNewsletter: { tapNewsletter(n) },

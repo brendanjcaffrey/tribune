@@ -30,6 +30,19 @@ struct TribuneApp: App {
         }
     }
 
+    @ViewBuilder
+    private var appContent: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--newsletter-interaction-tests") {
+            NewsletterInteractionTestHost()
+        } else {
+            RootView()
+        }
+        #else
+        RootView()
+        #endif
+    }
+
     private func scheduleAppRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: BGTasks.syncId)
         try? BGTaskScheduler.shared.submit(request)
@@ -37,7 +50,7 @@ struct TribuneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            appContent
                 .environmentObject(session)
                 .environmentObject(downloadManager)
                 .environmentObject(syncManager)

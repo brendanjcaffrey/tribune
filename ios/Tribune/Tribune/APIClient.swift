@@ -94,6 +94,21 @@ enum APIClient {
         return try Self.buildDecoder().decode(NewslettersResponse.self, from: data)
     }
 
+    static func searchContent(query: String) async throws -> [ContentSearchHit] {
+        guard let stored = try getToken() else { throw APIError.notAuthorized }
+        var components = URLComponents(
+            url: AppConfig.baseURL.appending(path: "/search"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "query", value: query)]
+        components.percentEncodedQuery = components.percentEncodedQuery?
+            .replacingOccurrences(of: "+", with: "%2B")
+        var req = URLRequest(url: components.url!, timeoutInterval: 30)
+        req.setValue("Bearer \(stored)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200..<300).contains(code) else { throw APIError.badStatus(code) }
+        return try JSONDecoder().decode(ContentSearchResponse.self, from: data).result
+    }
+
     static func getNewslettersAfter(newsletter: Newsletter) async throws -> NewslettersResponse {
         guard let stored = try getToken() else {
             throw APIError.notAuthorized
