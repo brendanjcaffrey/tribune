@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "tribune",
+  "project_id": "08d59c02-3a95-4e7a-a3f8-baa166d8784e"
+}

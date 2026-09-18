@@ -10,3 +10,10 @@
 /ios/tribune/Config.xcconfig
 /ios/Tribune/Tribune.xcodeproj/xcuserdata/
 /ios/Tribune/Tribune.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
