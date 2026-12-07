@@ -6,7 +6,7 @@ plugins:
   - rubocop-rspec
 
 AllCops:
-  TargetRubyVersion: 3.3
+  TargetRubyVersion: 4.0
   NewCops: enable
 Style/FrozenStringLiteralComment:
   Enabled: false
@@ -16,6 +16,11 @@ Metrics/ClassLength:
   Enabled: false
 Style/Documentation:
   Enabled: false
+Style/ItBlockParameter:
+  Enabled: false
+Style/OneClassPerFile:
+  AllowedClasses:
+    - ExtractionError
 Metrics/MethodLength:
   Enabled: false
 Layout/LineLength:
